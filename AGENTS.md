@@ -69,6 +69,18 @@ groups and their privileges. PHP namespace: `PSBits\AclDeployment\`.
 
 - `Classes/` — PHP code (commands, services).
 
+## Foundation integration
+
+This extension builds on `psbits/foundation`, so it deliberately deviates from the standard TYPO3
+layout. Full conventions: `psbits-foundation` skill (`.opencode/skills/psbits-foundation/SKILL.md`).
+
+- It ships no domain models, so there is no generated TCA and no `ext_tables.sql`; do not create
+  either.
+- `Classes/Data/ExtensionInformation.php` is the (currently empty) Foundation package marker; no
+  plugins, modules or page types are registered. No `ext_localconf.php` is needed.
+- Console commands are registered via the `#[AsCommand]` attribute (e.g. `aclDeployment:deploy`) -
+  no manual wiring in `ext_localconf.php` or `Services.yaml`.
+
 ## Architecture and conventions
 
 - Strongly typed PHP (`declare(strict_types=1);`) is standard for classes.
@@ -89,7 +101,8 @@ inconsistencies between the codebase and these instructions, mention them - don'
 
 ## Validation
 
-Repository quality checks are defined in `composer.json` and `.github/workflows/quality.yml`.
+Repository quality checks are defined in `composer.json` and the shared `CI` GitHub Actions
+workflow (`.github/workflows/ci.yml`).
 Quality configuration files are centralized in `Build/Quality/` and referenced by Composer scripts and CI.
 
 - Primary local QA command: `composer qa` (runs `audit:composer`, `validate:composer`, `lint:php`, `analyze:php`).
