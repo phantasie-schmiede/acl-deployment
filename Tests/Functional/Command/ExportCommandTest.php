@@ -24,13 +24,9 @@ use function file_get_contents;
 use function json_decode;
 
 /**
- * Class ExportCommandTest
- *
  * Deploys a fixture configuration, exports the database back to JSON and
  * verifies that the export is a faithful, re-deployable representation of the
  * database content.
- *
- * @package PSBits\AclDeployment\Tests\Functional\Command
  */
 class ExportCommandTest extends AbstractFunctionalTestCase
 {

@@ -11,12 +11,15 @@ declare(strict_types=1);
 
 namespace PSBits\AclDeployment\Command;
 
+use ArgumentCountError;
 use Doctrine\DBAL\Exception;
+use InvalidArgumentException as GlobalInvalidArgumentException;
 use JsonException;
 use PSBits\AclDeployment\Enum\RecordType;
 use PSBits\AclDeployment\Service\PermissionService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -25,15 +28,14 @@ use Throwable;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
+use function array_filter;
 use function array_key_exists;
 use function count;
 use function in_array;
+use function json_encode;
+use function ksort;
+use function sort;
 
-/**
- * Class ExportCommand
- *
- * @package PSBits\AclDeployment\Command
- */
 #[AsCommand(name: 'aclDeployment:export', description: 'This command exports file mounts, users and user groups into a JSON file which can be used as basis for further additions and optimizations.')]
 class ExportCommand extends Command
 {
@@ -78,8 +80,8 @@ class ExportCommand extends Command
             'pid'               => 0,
             'starttime'         => 0,
             'TSconfig'          => null,
-            'userMods'          => null,
             'usergroup'         => null,
+            'userMods'          => null,
             'workspace_id'      => 0,
             'workspace_perms'   => 1,
         ],
@@ -91,7 +93,6 @@ class ExportCommand extends Command
             'tx_extbase_type' => '',
         ],
         'fe_users'       => [
-            'TSconfig'        => '',
             'address'         => '',
             'city'            => '',
             'company'         => '',
@@ -109,6 +110,7 @@ class ExportCommand extends Command
             'starttime'       => 0,
             'telephone'       => '',
             'title'           => '',
+            'TSconfig'        => '',
             'tx_extbase_type' => '',
             'www'             => '',
             'zip'             => '',
@@ -137,14 +139,20 @@ class ExportCommand extends Command
 
     protected SymfonyStyle $io;
 
+    /**
+     * @throws InvalidArgumentException
+     */
     protected function configure(): void
     {
         $this->setHelp(
-            'This command exports a JSON file containing the existing file mount, user and user group records in both backend and frontend.'
+            'This command exports a JSON file containing the existing file mount, user and user group records in both backend and frontend.',
         )
             ->addArgument('file', InputArgument::REQUIRED, 'Provide the name of the created export file.');
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $configuration = [];
@@ -177,8 +185,8 @@ class ExportCommand extends Command
      * Adds the information which page is accessible by which backend group to the configuration.
      *
      * @param array<string, mixed> $configuration
-     *
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
      */
     private function exportPageTreeAccess(array &$configuration): void
     {
@@ -192,13 +200,13 @@ class ExportCommand extends Command
             $backendGroupTable,
             $backendGroupTable,
             $queryBuilder->expr()
-                ->eq('pages.perms_groupid', $queryBuilder->quoteIdentifier($backendGroupTable . '.uid'))
+                ->eq('pages.perms_groupid', $queryBuilder->quoteIdentifier($backendGroupTable . '.uid')),
         )
             ->select('pages.uid', 'pages.pid', $backendGroupTable . '.title')
             ->from('pages')
             ->where(
                 $queryBuilder->expr()
-                    ->eq('pages.deleted', 0)
+                    ->eq('pages.deleted', 0),
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -223,8 +231,9 @@ class ExportCommand extends Command
      * @param array<string, mixed>                     $configuration
      * @param array<string, array<int|string, string>> $mapping
      * @param-out array<string, array<mixed>>          $mapping
-     *
+     * @throws ArgumentCountError
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
      */
     private function exportToConfiguration(array &$configuration, array &$mapping, RecordType $recordType): void
     {
@@ -238,7 +247,7 @@ class ExportCommand extends Command
             ->from($table)
             ->where(
                 $queryBuilder->expr()
-                    ->eq('deleted', 0)
+                    ->eq('deleted', 0),
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -264,7 +273,7 @@ class ExportCommand extends Command
                 $this->replaceRelationIdentifier(
                     $mapping[$recordType->getGroupTable()],
                     $record,
-                    $recordType->getGroupField()
+                    $recordType->getGroupField(),
                 );
             }
 
@@ -290,7 +299,7 @@ class ExportCommand extends Command
                     && !in_array(
                         $field,
                         self::EXCLUDED_FIELDS,
-                        true
+                        true,
                     )) {
                     // @formatter:on
                     $configuration[$table][$identifier][$field] = $value;
@@ -305,7 +314,6 @@ class ExportCommand extends Command
 
     /**
      * @param array<string, mixed> $configuration
-     *
      * @throws JsonException
      */
     private function exportToFile(array $configuration, string $fileName): void
@@ -319,6 +327,7 @@ class ExportCommand extends Command
     /**
      * @param array<int|string, string> $tableMapping
      * @param array<string, mixed>      $record
+     * @throws ArgumentCountError
      */
     private function replaceRelationIdentifier(array $tableMapping, array &$record, string $relationField): void
     {

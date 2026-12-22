@@ -1,11 +1,32 @@
 {
+    "name": "psbits/acl-deployment",
+    "description": "Versioning and deployment of users, user groups and their privileges",
+    "license": "GPL-3.0-or-later",
+    "type": "typo3-cms-extension",
+    "keywords": [
+        "configuration",
+        "deployment",
+        "typo3"
+    ],
     "authors": [
         {
-            "email": "dn@phantasie-schmiede.de",
             "name": "Daniel Ablass",
+            "email": "dn@phantasie-schmiede.de",
             "role": "Developer"
         }
     ],
+    "require": {
+        "php": "^8.3",
+        "ext-fileinfo": "*",
+        "ext-pdo": "*",
+        "ext-simplexml": "*",
+        "psbits/foundation": "^4.2.2",
+        "typo3/cms-core": "^13.4 || ^14.3"
+    },
+    "require-dev": {
+        "psbits/qa": "@dev",
+        "roave/security-advisories": "dev-latest"
+    },
     "autoload": {
         "psr-4": {
             "PSBits\\AclDeployment\\": "Classes"
@@ -18,6 +39,8 @@
     },
     "config": {
         "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "ergebnis/composer-normalize": true,
             "typo3/class-alias-loader": true,
             "typo3/cms-composer-installers": true
         },
@@ -25,38 +48,19 @@
         "sort-packages": true,
         "vendor-dir": ".Build/vendor"
     },
-    "description": "Versioning and deployment of users, user groups and their privileges",
     "extra": {
         "typo3/cms": {
             "extension-key": "acl_deployment",
             "web-dir": ".Build/public"
         }
     },
-    "keywords": [
-        "configuration",
-        "deployment",
-        "typo3"
-    ],
-    "license": "GPL-3.0-or-later",
-    "name": "psbits/acl-deployment",
-    "require": {
-        "ext-fileinfo": "*",
-        "ext-pdo": "*",
-        "ext-simplexml": "*",
-        "php": "^8.3",
-        "psbits/foundation": "^4.1",
-        "typo3/cms-core": "^13.4 || ^14.3"
-    },
-    "require-dev": {
-        "friendsofphp/php-cs-fixer": "^3.95",
-        "phpstan/phpstan": "^2.2",
-        "phpunit/phpunit": "^11",
-        "psbits/qa": "@dev",
-        "roave/security-advisories": "dev-latest",
-        "saschaegerer/phpstan-typo3": "^2.1 || ^3.0",
-        "typo3/testing-framework": "^9.5"
-    },
     "scripts": {
+        "post-install-cmd": [
+            ".Build/bin/qa sync"
+        ],
+        "post-update-cmd": [
+            ".Build/bin/qa sync"
+        ],
         "analyze:php": "phpstan analyse --configuration=Build/Quality/phpstan.neon.dist --no-progress",
         "audit:composer": "composer audit --abandoned=report",
         "docker:images": [
@@ -64,24 +68,24 @@
             "sh .Build/vendor/psbits/qa/Resources/Testing/Scripts/buildTestImages.sh"
         ],
         "fix:all": [
+            "@fix:composer",
+            "@fix:throws",
             "@fix:php"
         ],
+        "fix:composer": "composer normalize",
         "fix:php": "php-cs-fixer fix --config=Build/Quality/.php-cs-fixer.dist.php --verbose",
+        "fix:throws": ".Build/bin/qa throws-fix",
         "lint:all": [
             "@analyze:php",
             "@audit:composer",
+            "@lint:composer",
             "@lint:php",
             "@lint:yaml",
             "@validate:composer"
         ],
+        "lint:composer": "composer normalize --dry-run --diff --no-check-lock --no-update-lock",
         "lint:php": "php-cs-fixer fix --config=Build/Quality/.php-cs-fixer.dist.php --dry-run --diff --verbose",
         "lint:yaml": "yamllint -c .Build/vendor/psbits/qa/Resources/Quality/yamllint.yml Configuration",
-        "post-install-cmd": [
-            ".Build/bin/qa link"
-        ],
-        "post-update-cmd": [
-            ".Build/bin/qa link"
-        ],
         "qa": [
             "@fix:all",
             "@lint:all",
@@ -112,6 +116,5 @@
             "php -d memory_limit=1G .Build/bin/phpunit -c .Build/phpunit/UnitTests.xml"
         ],
         "validate:composer": "composer validate --no-check-publish"
-    },
-    "type": "typo3-cms-extension"
+    }
 }

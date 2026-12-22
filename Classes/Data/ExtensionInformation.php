@@ -13,11 +13,6 @@ namespace PSBits\AclDeployment\Data;
 
 use PSBits\Foundation\Data\AbstractExtensionInformation;
 
-/**
- * Class ExtensionInformation
- *
- * @package PSBits\AclDeployment\Data
- */
 class ExtensionInformation extends AbstractExtensionInformation
 {
 }

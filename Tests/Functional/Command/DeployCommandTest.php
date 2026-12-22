@@ -25,14 +25,10 @@ use function file_put_contents;
 use function json_encode;
 
 /**
- * Class DeployCommandTest
- *
  * Deploys a fixture configuration through the real command against the
  * functional instance database and verifies the resulting records, the
  * resolution of defaults, variables and group references and the page
  * permissions derived from _pageTreeAccess.
- *
- * @package PSBits\AclDeployment\Tests\Functional\Command
  */
 class DeployCommandTest extends AbstractFunctionalTestCase
 {
@@ -80,16 +76,6 @@ class DeployCommandTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
-    public function deployingTheSameConfigurationAgainUpdatesTheRecords(): void
-    {
-        $this->assertCommandSucceeds($this->runCommand());
-        $this->assertCommandSucceeds($this->runCommand());
-
-        self::assertSame(3, $this->countRecords('be_groups'), 'No duplicate records have been created.');
-        self::assertSame(2, $this->countRecords('be_users'));
-    }
-
-    #[Test]
     public function aDryRunMakesNoChanges(): void
     {
         $tester = $this->runCommand(options: ['--dry-run' => true]);
@@ -102,39 +88,13 @@ class DeployCommandTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
-    public function removeSoftDeletesRecordsThatAreNotInTheConfiguration(): void
+    public function deployingTheSameConfigurationAgainUpdatesTheRecords(): void
     {
-        $this->insertRecord('be_groups', ['uid' => 900, 'pid' => 1, 'title' => 'Abandoned', 'deleted' => 0]);
+        $this->assertCommandSucceeds($this->runCommand());
+        $this->assertCommandSucceeds($this->runCommand());
 
-        $tester = $this->runCommand(options: ['--remove' => true]);
-        $this->assertCommandSucceeds($tester);
-
-        self::assertStringContainsString('1 be_groups records have been removed.', $tester->getDisplay());
-        self::assertSame(1, (int)$this->fetchOne('be_groups', 'title', 'Abandoned')['deleted']);
-        self::assertSame(0, (int)$this->fetchOne('be_groups', 'title', 'Editors')['deleted']);
-    }
-
-    #[Test]
-    public function referencedFilesAreMergedIntoTheConfiguration(): void
-    {
-        $fileName = $this->instancePath . '/typo3temp/var/acl-deployment-files.json';
-        file_put_contents(
-            $fileName,
-            json_encode(
-                [
-                    'files' => [
-                        'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/files-part1.json',
-                        'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/files-part2.json',
-                    ],
-                ],
-            ),
-        );
-
-        $this->assertCommandSucceeds($this->runCommand($fileName));
-
-        self::assertNotEmpty($this->fetchOne('be_groups', 'title', 'Split group one'));
-        self::assertNotEmpty($this->fetchOne('be_groups', 'title', 'Split group two'));
-        self::assertNotEmpty($this->fetchOne('fe_groups', 'title', 'Split fe group'));
+        self::assertSame(3, $this->countRecords('be_groups'), 'No duplicate records have been created.');
+        self::assertSame(2, $this->countRecords('be_users'));
     }
 
     #[Test]
@@ -173,20 +133,60 @@ class DeployCommandTest extends AbstractFunctionalTestCase
         );
     }
 
-    private function runCommand(?string $configurationFile = null, array $options = []): CommandTester
+    #[Test]
+    public function referencedFilesAreMergedIntoTheConfiguration(): void
     {
-        $command = GeneralUtility::makeInstance(DeployCommand::class, $this->permissionService());
-        $tester  = new CommandTester($command);
-        $tester->execute(
-            ['file' => $configurationFile ?? 'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/deploy.json'] + $options,
+        $fileName = $this->instancePath . '/typo3temp/var/acl-deployment-files.json';
+        file_put_contents(
+            $fileName,
+            json_encode(
+                [
+                    'files' => [
+                        'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/files-part1.json',
+                        'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/files-part2.json',
+                    ],
+                ],
+            ),
         );
 
-        return $tester;
+        $this->assertCommandSucceeds($this->runCommand($fileName));
+
+        self::assertNotEmpty($this->fetchOne('be_groups', 'title', 'Split group one'));
+        self::assertNotEmpty($this->fetchOne('be_groups', 'title', 'Split group two'));
+        self::assertNotEmpty($this->fetchOne('fe_groups', 'title', 'Split fe group'));
+    }
+
+    #[Test]
+    public function removeSoftDeletesRecordsThatAreNotInTheConfiguration(): void
+    {
+        $this->insertRecord('be_groups', [
+            'deleted' => 0,
+            'pid'     => 1,
+            'title'   => 'Abandoned',
+            'uid'     => 900,
+        ]);
+
+        $tester = $this->runCommand(options: ['--remove' => true]);
+        $this->assertCommandSucceeds($tester);
+
+        self::assertStringContainsString('1 be_groups records have been removed.', $tester->getDisplay());
+        self::assertSame(1, (int)$this->fetchOne('be_groups', 'title', 'Abandoned')['deleted']);
+        self::assertSame(0, (int)$this->fetchOne('be_groups', 'title', 'Editors')['deleted']);
     }
 
     private function assertCommandSucceeds(CommandTester $tester): void
     {
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+    }
+
+    private function countRecords(string $table): int
+    {
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getQueryBuilderForTable($table);
+        $queryBuilder->getRestrictions()
+            ->removeAll();
+
+        return (int)$queryBuilder->count('*')->from($table)->executeQuery()->fetchOne();
     }
 
     /**
@@ -213,20 +213,21 @@ class DeployCommandTest extends AbstractFunctionalTestCase
         return false === $row ? [] : $row;
     }
 
-    private function countRecords(string $table): int
-    {
-        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
-            ->getQueryBuilderForTable($table);
-        $queryBuilder->getRestrictions()
-            ->removeAll();
-
-        return (int)$queryBuilder->count('*')->from($table)->executeQuery()->fetchOne();
-    }
-
     private function insertRecord(string $table, array $values): void
     {
         GeneralUtility::makeInstance(ConnectionPool::class)
             ->getConnectionForTable($table)
             ->insert($table, $values);
+    }
+
+    private function runCommand(?string $configurationFile = null, array $options = []): CommandTester
+    {
+        $command = GeneralUtility::makeInstance(DeployCommand::class, $this->permissionService());
+        $tester  = new CommandTester($command);
+        $tester->execute(
+            ['file' => $configurationFile ?? 'EXT:acl_deployment/Tests/Functional/Fixtures/Configuration/deploy.json'] + $options,
+        );
+
+        return $tester;
     }
 }

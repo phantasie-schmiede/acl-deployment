@@ -8,7 +8,7 @@ $EM_CONF[$_EXTKEY] = [
     'constraints'      => [
         'conflicts' => [],
         'depends'   => [
-            'foundation' => '4.1',
+            'foundation' => '4.2.2',
             'php'        => '8.3.0-8.5.99',
             'typo3'      => '13.4.0-14.99.99',
         ],
@@ -17,5 +17,5 @@ $EM_CONF[$_EXTKEY] = [
     'description'      => 'Deployment of users, user groups and their privileges',
     'state'            => 'stable',
     'title'            => 'PSBits | ACL Deployment',
-    'version'          => '3.0.0',
+    'version'          => '3.0.1',
 ];

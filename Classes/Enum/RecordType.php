@@ -11,11 +11,6 @@ declare(strict_types=1);
 
 namespace PSBits\AclDeployment\Enum;
 
-/**
- * Class RecordType
- *
- * @package PSBits\AclDeployment\Enum
- */
 enum RecordType: string
 {
     case BackendGroup  = 'be_groups';

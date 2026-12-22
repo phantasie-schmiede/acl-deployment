@@ -13,16 +13,66 @@ namespace PSBits\AclDeployment\Tests\Unit\Enum;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\ExpectationFailedException;
 use PSBits\AclDeployment\Enum\RecordType;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
-/**
- * Class RecordTypeTest
- *
- * @package PSBits\AclDeployment\Tests\Unit\Enum
- */
 class RecordTypeTest extends UnitTestCase
 {
+    /**
+     * @return iterable<string, array{0: RecordType, 1: string}>
+     */
+    public static function caseProvider(): iterable
+    {
+        yield 'FileMount' => [
+            RecordType::FileMount,
+            'sys_filemounts',
+        ];
+        yield 'BackendGroup' => [
+            RecordType::BackendGroup,
+            'be_groups',
+        ];
+        yield 'BackendUser' => [
+            RecordType::BackendUser,
+            'be_users',
+        ];
+        yield 'FrontendGroup' => [
+            RecordType::FrontendGroup,
+            'fe_groups',
+        ];
+        yield 'FrontendUser' => [
+            RecordType::FrontendUser,
+            'fe_users',
+        ];
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    #[Test]
+    #[DataProvider('caseProvider')]
+    public function allCasesCarryTheTableNameAsBackingValue(RecordType $recordType, string $expectedTable): void
+    {
+        self::assertSame($expectedTable, $recordType->value);
+        self::assertSame($expectedTable, $recordType->getTable());
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    #[Test]
+    public function onlyUsersCarryAGroupField(): void
+    {
+        self::assertSame('subgroup', RecordType::BackendGroup->getGroupField());
+        self::assertSame('subgroup', RecordType::FrontendGroup->getGroupField());
+        self::assertSame('usergroup', RecordType::BackendUser->getGroupField());
+        self::assertSame('usergroup', RecordType::FrontendUser->getGroupField());
+        self::assertNull(RecordType::FileMount->getGroupField());
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
     #[Test]
     public function strictlyOrderedCasesReturnsTheDeploymentOrder(): void
     {
@@ -38,36 +88,9 @@ class RecordTypeTest extends UnitTestCase
         );
     }
 
-    #[Test]
-    #[DataProvider('caseProvider')]
-    public function allCasesCarryTheTableNameAsBackingValue(RecordType $recordType, string $expectedTable): void
-    {
-        self::assertSame($expectedTable, $recordType->value);
-        self::assertSame($expectedTable, $recordType->getTable());
-    }
-
     /**
-     * @return iterable<string, array{0: RecordType, 1: string}>
+     * @throws ExpectationFailedException
      */
-    public static function caseProvider(): iterable
-    {
-        yield 'FileMount' => [RecordType::FileMount, 'sys_filemounts'];
-        yield 'BackendGroup' => [RecordType::BackendGroup, 'be_groups'];
-        yield 'BackendUser' => [RecordType::BackendUser, 'be_users'];
-        yield 'FrontendGroup' => [RecordType::FrontendGroup, 'fe_groups'];
-        yield 'FrontendUser' => [RecordType::FrontendUser, 'fe_users'];
-    }
-
-    #[Test]
-    public function onlyUsersCarryAGroupField(): void
-    {
-        self::assertSame('subgroup', RecordType::BackendGroup->getGroupField());
-        self::assertSame('subgroup', RecordType::FrontendGroup->getGroupField());
-        self::assertSame('usergroup', RecordType::BackendUser->getGroupField());
-        self::assertSame('usergroup', RecordType::FrontendUser->getGroupField());
-        self::assertNull(RecordType::FileMount->getGroupField());
-    }
-
     #[Test]
     public function theGroupTableMatchesTheDomain(): void
     {
@@ -78,6 +101,9 @@ class RecordTypeTest extends UnitTestCase
         self::assertNull(RecordType::FileMount->getGroupTable());
     }
 
+    /**
+     * @throws ExpectationFailedException
+     */
     #[Test]
     public function theIdentifierFieldDependsOnTheRecordType(): void
     {

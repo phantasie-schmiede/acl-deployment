@@ -7,5 +7,5 @@
 /composer-matrix.json
 /composer-matrix.lock
 /composer.lock
-/packages/
+/packages/autoload-tests/
 /var/
