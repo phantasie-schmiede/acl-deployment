@@ -19,13 +19,9 @@ use TYPO3\CMS\Core\Type\Bitmask\Permission;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
- * Class PermissionServiceTest
- *
  * Applies a page tree access mapping against the real pages table of the
  * functional instance and verifies the permission inheritance and the
  * TCEMAIN.permissions.groupid synchronization in the page TSconfig.
- *
- * @package PSBits\AclDeployment\Tests\Functional\Service
  */
 class PermissionServiceTest extends AbstractFunctionalTestCase
 {
@@ -60,10 +56,33 @@ class PermissionServiceTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
+    public function anExistingTSconfigGroupidIsRemovedWhenTheMappingIsGone(): void
+    {
+        $this->permissionService()
+            ->setPermissionsForAllPages([2 => 42]);
+
+        $this->permissionService()
+            ->setPermissionsForAllPages([]);
+
+        $childOne = $this->fetchPage(2);
+
+        /*
+         * With an empty mapping the root page's (unset) group propagates down the tree, so the
+         * previously set group id is cleared. The TSconfig may keep an empty permissions block,
+         * but the groupid itself must be gone.
+         */
+        self::assertSame(0, (int)$childOne['perms_groupid']);
+        self::assertStringNotContainsString('groupid', (string)$childOne['TSconfig'], 'The groupid was removed.');
+    }
+
+    #[Test]
     public function aSubpageWithADifferentMappingKeepsItsOwnGroupAndMakesItsParentTreeVisible(): void
     {
         $this->permissionService()
-            ->setPermissionsForAllPages([2 => 42, 3 => 77]);
+            ->setPermissionsForAllPages([
+                2 => 42,
+                3 => 77,
+            ]);
 
         $root     = $this->fetchPage(1);
         $childOne = $this->fetchPage(2);
@@ -82,26 +101,6 @@ class PermissionServiceTest extends AbstractFunctionalTestCase
          * everybody to keep the rootline of both branches visible.
          */
         self::assertNotSame(0, (int)$root['perms_everybody'] & Permission::PAGE_SHOW);
-    }
-
-    #[Test]
-    public function anExistingTSconfigGroupidIsRemovedWhenTheMappingIsGone(): void
-    {
-        $this->permissionService()
-            ->setPermissionsForAllPages([2 => 42]);
-
-        $this->permissionService()
-            ->setPermissionsForAllPages([]);
-
-        $childOne = $this->fetchPage(2);
-
-        /*
-         * With an empty mapping the root page's (unset) group propagates down the tree, so the
-         * previously set group id is cleared. The TSconfig may keep an empty permissions block,
-         * but the groupid itself must be gone.
-         */
-        self::assertSame(0, (int)$childOne['perms_groupid']);
-        self::assertStringNotContainsString('groupid', (string)$childOne['TSconfig'], 'The groupid was removed.');
     }
 
     /**

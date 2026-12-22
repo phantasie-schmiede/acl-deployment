@@ -11,13 +11,17 @@ declare(strict_types=1);
 
 namespace PSBits\AclDeployment\Command;
 
+use ArgumentCountError;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception;
+use InvalidArgumentException as GlobalInvalidArgumentException;
 use JsonException;
 use PSBits\AclDeployment\Enum\RecordType;
 use PSBits\AclDeployment\Service\PermissionService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
+use Symfony\Component\Console\Exception\LogicException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -25,14 +29,20 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use UnexpectedValueException;
 
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function file_get_contents;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_string;
+use function json_decode;
+use function strtolower;
 
 /**
- * Class DeployCommand
- *
  * This command imports a JSON file containing the configuration for users and user groups in both backend and frontend.
  * An example configuration can be found here: EXT:acl_deployment/Documentation/exampleConfiguration.json
  * The command can be executed like this:
@@ -76,8 +86,6 @@ use function is_string;
  * }
  *
  * The command will replace "$subgroup" with "subgroup1,subgroup2".
- *
- * @package PSBits\AclDeployment\Command
  */
 #[AsCommand(name: 'aclDeployment:deploy', description: 'This command creates/deletes/updates users and user groups depending on configuration.')]
 class DeployCommand extends Command
@@ -97,16 +105,22 @@ class DeployCommand extends Command
     protected array $pageTreeAccessMapping  = [];
     protected bool  $removeAbandonedRecords = false;
 
+    /**
+     * @throws LogicException
+     */
     public function __construct(
         protected readonly PermissionService $permissionService,
     ) {
         parent::__construct();
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     protected function configure(): void
     {
         $this->setHelp(
-            'This command imports a JSON file containing the configuration for users and user groups in both backend and frontend.'
+            'This command imports a JSON file containing the configuration for users and user groups in both backend and frontend.',
         )
             ->addArgument('file', InputArgument::REQUIRED, 'Provide the source which should be deployed.')
             ->addOption(
@@ -124,8 +138,12 @@ class DeployCommand extends Command
     }
 
     /**
+     * @throws ArgumentCountError
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
+     * @throws InvalidArgumentException
      * @throws JsonException
+     * @throws UnexpectedValueException
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
@@ -153,6 +171,7 @@ class DeployCommand extends Command
 
     /**
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
      */
     private function countAbandonedRecords(string ...$existingIdentifiers): int
     {
@@ -168,8 +187,8 @@ class DeployCommand extends Command
                 $queryBuilder->expr()
                     ->notIn(
                         $this->currentRecordType->getIdentifierField(),
-                        $queryBuilder->createNamedParameter($existingIdentifiers, ArrayParameterType::STRING)
-                    )
+                        $queryBuilder->createNamedParameter($existingIdentifiers, ArrayParameterType::STRING),
+                    ),
             )
             ->executeQuery()
             ->fetchOne();
@@ -186,9 +205,10 @@ class DeployCommand extends Command
 
     /**
      * @param array<string, mixed> $configuration
-     * @param RecordType           $recordType
-     *
+     * @throws ArgumentCountError
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
+     * @throws UnexpectedValueException
      */
     private function deploy(array $configuration, RecordType $recordType): void
     {
@@ -203,19 +223,19 @@ class DeployCommand extends Command
         $existingRecords     = $this->getExistingRecords($identifiers);
         $existingIdentifiers = array_map(
             'strtolower',
-            array_column($existingRecords, $recordType->getIdentifierField())
+            array_column($existingRecords, $recordType->getIdentifierField()),
         );
 
         if ($this->removeAbandonedRecords) {
             if ($this->dryRun) {
                 $this->io->writeln(
                     $this->countAbandonedRecords(...$identifiers) . ' ' . $recordType->getTable(
-                    ) . ' records would be removed.'
+                    ) . ' records would be removed.',
                 );
             } else {
                 $this->io->writeln(
                     $this->softDeleteAbandonedRecords(...$identifiers) . ' ' . $recordType->getTable(
-                    ) . ' records have been removed.'
+                    ) . ' records have been removed.',
                 );
             }
         }
@@ -247,7 +267,7 @@ class DeployCommand extends Command
 
             if (!$this->dryRun && RecordType::BackendGroup === $recordType && null !== $pageTreeAccessMappingValue) {
                 $pageUids = is_array(
-                    $pageTreeAccessMappingValue
+                    $pageTreeAccessMappingValue,
                 ) ? $pageTreeAccessMappingValue : GeneralUtility::intExplode(',', (string)$pageTreeAccessMappingValue);
 
                 foreach ($pageUids as $pageUid) {
@@ -271,7 +291,7 @@ class DeployCommand extends Command
                     $this->processRelations(
                         $recordType->getGroupField(),
                         $recordType->getGroupTable(),
-                        $settings
+                        $settings,
                     );
 
                     break;
@@ -296,7 +316,7 @@ class DeployCommand extends Command
                     $connection->update(
                         $recordType->getTable(),
                         $settings,
-                        [$recordType->getIdentifierField() => $identifier]
+                        [$recordType->getIdentifierField() => $identifier],
                     );
                 }
 
@@ -324,10 +344,10 @@ class DeployCommand extends Command
 
         if ($this->dryRun) {
             $this->io->writeln(
-                $createdRecords . ' ' . $recordType->getTable() . ' records would be created.'
+                $createdRecords . ' ' . $recordType->getTable() . ' records would be created.',
             );
             $this->io->writeln(
-                $updatedRecords . ' ' . $recordType->getTable() . ' records would be updated.'
+                $updatedRecords . ' ' . $recordType->getTable() . ' records would be updated.',
             );
         } else {
             if (in_array($recordType, [
@@ -345,17 +365,16 @@ class DeployCommand extends Command
             }
 
             $this->io->writeln(
-                $createdRecords . ' ' . $recordType->getTable() . ' records have been created.'
+                $createdRecords . ' ' . $recordType->getTable() . ' records have been created.',
             );
             $this->io->writeln(
-                $updatedRecords . ' ' . $recordType->getTable() . ' records have been updated.'
+                $updatedRecords . ' ' . $recordType->getTable() . ' records have been updated.',
             );
         }
     }
 
     /**
      * @param array<string, mixed> $configuration
-     *
      * @return array<int|string, mixed>
      */
     private function extractValue(array &$configuration, string $key): array
@@ -373,9 +392,9 @@ class DeployCommand extends Command
 
     /**
      * @param string[] $identifiers
-     *
      * @return array<int, array<string, mixed>>
      * @throws Exception
+     * @throws GlobalInvalidArgumentException
      */
     private function getExistingRecords(array $identifiers): array
     {
@@ -392,8 +411,8 @@ class DeployCommand extends Command
                 $queryBuilder->expr()
                     ->in(
                         $identifierField,
-                        $queryBuilder->createNamedParameter($identifiers, ArrayParameterType::STRING)
-                    )
+                        $queryBuilder->createNamedParameter($identifiers, ArrayParameterType::STRING),
+                    ),
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -401,7 +420,6 @@ class DeployCommand extends Command
 
     /**
      * @param array<string, mixed> $configuration
-     *
      * @return array<string, mixed>
      * @throws JsonException
      */
@@ -435,6 +453,9 @@ class DeployCommand extends Command
     /**
      * @param array<int, array<string, mixed>> $existingRecords
      * @param array<string, mixed>             $subgroupReferences
+     * @throws ArgumentCountError
+     * @throws Exception
+     * @throws GlobalInvalidArgumentException
      */
     private function processBackendSubgroups(array $existingRecords, array $subgroupReferences): void
     {
@@ -455,7 +476,7 @@ class DeployCommand extends Command
             $connection->update(
                 $table,
                 [$this->currentRecordType->getGroupField()      => implode(',', $subgroupReference)],
-                [$this->currentRecordType->getIdentifierField() => $identifier]
+                [$this->currentRecordType->getIdentifierField() => $identifier],
             );
         }
     }
@@ -464,6 +485,7 @@ class DeployCommand extends Command
 
     /**
      * @param array<string, mixed> $settings
+     * @throws ArgumentCountError
      */
     private function processRelations(string $relationField, string $relationTable, array &$settings): void
     {
@@ -473,11 +495,15 @@ class DeployCommand extends Command
             });
             $settings[$relationField] = implode(
                 ',',
-                $settings[$relationField]
+                $settings[$relationField],
             );
         }
     }
 
+    /**
+     * @throws Exception
+     * @throws GlobalInvalidArgumentException
+     */
     private function softDeleteAbandonedRecords(string ...$existingIdentifiers): int
     {
         $table        = $this->currentRecordType->getTable();
@@ -492,8 +518,8 @@ class DeployCommand extends Command
                 $queryBuilder->expr()
                     ->notIn(
                         $this->currentRecordType->getIdentifierField(),
-                        $queryBuilder->createNamedParameter($existingIdentifiers, ArrayParameterType::STRING)
-                    )
+                        $queryBuilder->createNamedParameter($existingIdentifiers, ArrayParameterType::STRING),
+                    ),
             )
             ->executeStatement();
     }

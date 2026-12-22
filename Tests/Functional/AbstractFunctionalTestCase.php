@@ -20,13 +20,9 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 /**
- * Class AbstractFunctionalTestCase
- *
  * Boots the instance with the extension, a single site (root page 1) and the
  * page tree from the pages fixture, so that the permission logic can be tested
  * against real pages.
- *
- * @package PSBits\AclDeployment\Tests\Functional
  */
 abstract class AbstractFunctionalTestCase extends FunctionalTestCase
 {

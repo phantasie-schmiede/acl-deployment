@@ -12,7 +12,7 @@ declare(strict_types=1);
 namespace PSBits\AclDeployment\Service;
 
 use Doctrine\DBAL\Exception as DoctrineException;
-use Exception;
+use InvalidArgumentException;
 use PSBits\AclDeployment\Data\ExtensionInformation;
 use PSBits\Foundation\Utility\TypoScript\TypoScriptUtility;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -25,14 +25,11 @@ use TYPO3\CMS\Core\Type\Bitmask\Permission;
 use TYPO3\CMS\Core\TypoScript\TypoScriptService;
 use TYPO3\CMS\Core\TypoScript\TypoScriptStringFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use UnexpectedValueException;
 
 use function count;
+use function str_replace;
 
-/**
- * Class PermissionService
- *
- * @package PSBits\AclDeployment\Service
- */
 class PermissionService
 {
     public const string    PERMISSION_KEY  = '_pageTreeAccess';
@@ -51,6 +48,9 @@ class PermissionService
     protected PagePermissionAssembler $pagePermissionAssembler;
     protected int                     $pagesCounter = 0;
 
+    /**
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         protected readonly ExtensionInformation $extensionInformation,
         protected readonly SiteFinder           $siteFinder,
@@ -58,15 +58,15 @@ class PermissionService
     ) {
         $this->pagePermissionAssembler = GeneralUtility::makeInstance(
             PagePermissionAssembler::class,
-            $GLOBALS['TYPO3_CONF_VARS']['BE']['defaultPermissions']
+            $GLOBALS['TYPO3_CONF_VARS']['BE']['defaultPermissions'],
         );
     }
 
     /**
      * @param array<int, int> $pageTreeAccessMapping
-     *
      * @throws DoctrineException
-     * @throws Exception
+     * @throws InvalidArgumentException
+     * @throws UnexpectedValueException
      */
     public function setPermissionsForAllPages(array $pageTreeAccessMapping, ?SymfonyStyle $io = null): void
     {
@@ -85,26 +85,29 @@ class PermissionService
                             'uid',
                             $queryBuilder->createNamedParameter(
                                 $siteConfiguration->getRootPageId(),
-                                Connection::PARAM_INT
-                            )
-                        )
+                                Connection::PARAM_INT,
+                            ),
+                        ),
                 )
                 ->executeQuery()
                 ->fetchAllAssociative();
 
             $io?->writeln(
                 'Setting permissions for pages, starting at root page with UID ' . $siteConfiguration->getRootPageId(
-                ) . '.'
+                ) . '.',
             );
 
             $this->setPermissionsRecursively($pageData, $pageTreeAccessMapping);
         }
 
         $io?->writeln(
-            'Finished setting permissions for all pages. ' . $this->pagesCounter . ' pages were processed.'
+            'Finished setting permissions for all pages. ' . $this->pagesCounter . ' pages were processed.',
         );
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     protected function createQueryBuilder(): QueryBuilder
     {
         $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
@@ -120,6 +123,7 @@ class PermissionService
     /**
      * @return array<int, array<string, mixed>>
      * @throws DoctrineException
+     * @throws InvalidArgumentException
      */
     protected function findAllSubpages(int $uid): array
     {
@@ -135,15 +139,18 @@ class PermissionService
                         $queryBuilder->expr()
                             ->eq(
                                 'deleted',
-                                $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)
-                            )
-                    )
+                                $queryBuilder->createNamedParameter(0, Connection::PARAM_INT),
+                            ),
+                    ),
             );
 
         return $queryBuilder->executeQuery()
             ->fetchAllAssociative();
     }
 
+    /**
+     * @throws DoctrineException
+     */
     protected function logUpdateStatement(QueryBuilder $queryBuilder): void
     {
         $sql = $queryBuilder->getSQL();
@@ -156,8 +163,9 @@ class PermissionService
     /**
      * @param array<int, array<string, mixed>> $pages
      * @param array<int, int>                  $pageTreeAccessMapping
-     *
      * @throws DoctrineException
+     * @throws InvalidArgumentException
+     * @throws UnexpectedValueException
      */
     protected function setPermissionsRecursively(
         array $pages,
@@ -169,7 +177,7 @@ class PermissionService
                 [],
                 $page['uid'],
                 $page['perms_userid'],
-                $page['perms_groupid']
+                $page['perms_groupid'],
             );
 
             if (isset($pageTreeAccessMapping[$page['uid']])) {
@@ -190,7 +198,7 @@ class PermissionService
                 $setShowForEverybody = $this->setPermissionsRecursively(
                     $subpages,
                     $pageTreeAccessMapping,
-                    $permissions['perms_groupid']
+                    $permissions['perms_groupid'],
                 );
 
                 /*
@@ -207,7 +215,7 @@ class PermissionService
             $queryBuilder->update(self::TABLE_NAME)
                 ->where(
                     $queryBuilder->expr()
-                        ->eq('uid', $queryBuilder->createNamedParameter($page['uid'], Connection::PARAM_INT))
+                        ->eq('uid', $queryBuilder->createNamedParameter($page['uid'], Connection::PARAM_INT)),
                 )
                 ->set('perms_everybody', $permissions['perms_everybody'])
                 ->set('perms_group', $permissions['perms_group'])
@@ -226,6 +234,9 @@ class PermissionService
 
     /**
      * @param array<string, mixed> $page
+     * @throws DoctrineException
+     * @throws InvalidArgumentException
+     * @throws UnexpectedValueException
      */
     private function updateTSconfigForPage(array $page, ?int $permsGroupId = null): void
     {
@@ -233,9 +244,9 @@ class PermissionService
         $tsconfig = $this->typoScriptService->convertTypoScriptArrayToPlainArray(
             $parser->parseFromStringWithIncludes(
                 'page_' . $page['uid'],
-                $page['TSconfig'] ?? ''
+                $page['TSconfig'] ?? '',
             )
-                ->toArray()
+                ->toArray(),
         );
 
         if (null !== $permsGroupId) {
@@ -257,7 +268,7 @@ class PermissionService
         $queryBuilder->update(self::TABLE_NAME)
             ->where(
                 $queryBuilder->expr()
-                    ->eq('uid', $queryBuilder->createNamedParameter($page['uid'], Connection::PARAM_INT))
+                    ->eq('uid', $queryBuilder->createNamedParameter($page['uid'], Connection::PARAM_INT)),
             )
             ->set('TSconfig', $page['TSconfig']);
         $queryBuilder->executeStatement();
